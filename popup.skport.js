@@ -1,224 +1,135 @@
-// SKPORT integration: session capture, cookie/tab scripting, and UI sync
-// Exports global functions used by popup.js: syncGameSession, updateSKPORTLinkUI, checkCredentials
-
-let skportInitialized = false;
-let skportWasLive = null;
-
-function handleSkportFlow(isLive) {
-  if (!skportInitialized) {
-    skportWasLive = isLive;
-    skportInitialized = true;
-    // Already connected on first run (e.g. reinstall with persisted storage): still advance from p1
-    if (
-      isLive &&
-      typeof currentSetupPage !== "undefined" &&
-      currentSetupPage === "p1" &&
-      typeof showPage === "function"
-    ) {
-      setTimeout(() => {
-        if (currentSetupPage === "p1") showPage("pGoogle");
-      }, 700);
-    }
-    return;
+// Read only the character on the official Daily Sign-in page. This function
+// runs in the page world, so never pass extension data to it or return the SDK response.
+async function readEndfieldRole() {
+  if (location.origin !== "https://game.skport.com" || !/^\/endfield\/sign-in\/?$/.test(location.pathname)) {
+    return { reason: "page" };
   }
 
-  const justConnected = !skportWasLive && isLive;
-  const justDisconnected = skportWasLive && !isLive;
-  skportWasLive = isLive;
+  // The old layout cached a full role. New versions may only cache a bare
+  // character ID followed by "::", which contains no server information.
+  const cached = localStorage.getItem("APP_CURRENT_ROLE_GAME_ROLE:endfield");
+  const legacy = /^3(?:_|::)(\d+)(?:_|::)(\d+)$/.exec(cached || "");
+  const api = window.GL_ACCOUNT_SDK?.Role?.API;
+  if (!api?.getActiveRoleV2) {
+    return legacy ? { role: `3_${legacy[1]}_${legacy[2]}` } : { reason: "loading" };
+  }
 
-  if (
-    justConnected &&
-    typeof currentSetupPage !== "undefined" &&
-    currentSetupPage === "p1" &&
-    typeof showPage === "function"
-  ) {
+  let timer;
+  try {
+    const { serverRole } = await Promise.race([
+      api.getActiveRoleV2("ef"),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), 8000); }),
+    ]) || {};
+    if (!serverRole) return { reason: "missing" };
+    const { roleId, serverId, nickName, nickname } = serverRole;
+    const name = nickName || nickname;
+    if (!/^\d+$/.test(roleId) || !/^\d+$/.test(serverId)) return { reason: "missing" };
+    if (!name || !document.body.innerText.includes(name)) return { reason: "different" };
+    return { role: `3_${roleId}_${serverId}` };
+  } catch {
+    return { reason: "failed" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const SKPORT_SIGN_IN = "https://game.skport.com/endfield/sign-in";
+const skportHelp = {
+  page: "Open the Endfield Daily Sign-in page and select your character.",
+  login: "Sign in on the Daily Sign-in page, then reopen ForgeField.",
+  loading: "Waiting for the Daily Sign-in page to load. If it stays here, refresh that page.",
+  missing: "Signed in, but no character was found. Select your character on the Daily Sign-in page.",
+  different: "The active character differs from the one on the page. Reselect your character and reopen ForgeField.",
+  failed: "Couldn’t read your character. Refresh the Daily Sign-in page and reopen ForgeField.",
+  connected: "Your SKPORT session and character are connected.",
+};
+
+let skportWasLive = false;
+let skportSync = null;
+
+async function findEndfieldTab() {
+  const tabs = await chrome.tabs.query({ url: SKPORT_SIGN_IN + "*", currentWindow: true });
+  const matches = tabs.filter(t => t.id != null && /^https:\/\/game\.skport\.com\/endfield\/sign-in\/?(?:[?#]|$)/.test(t.url));
+  return matches.find(t => t.active) || matches[0];
+}
+
+async function openEndfieldTab() {
+  const tab = await findEndfieldTab();
+  if (tab) await chrome.tabs.update(tab.id, { active: true });
+  else await chrome.tabs.create({ url: SKPORT_SIGN_IN });
+}
+
+function renderSkport(state, data) {
+  const live = state === "connected";
+  const label = live ? "Connected" : "Disconnected";
+  const help = document.getElementById("skport-help");
+  help.textContent = skportHelp[state] || skportHelp.failed;
+  for (const id of ["page1-stat-skport-name", "stat-skport-name", "dashboard-stat-skport-name", "settings-skport-pill"]) {
+    const pill = document.getElementById(id);
+    if (!pill) continue;
+    pill.innerText = label;
+    pill.setAttribute("data-state", live ? "success" : "warning");
+  }
+  const login = document.getElementById("btn-skport-login");
+  login.closest(".setup-connect-block")?.classList.toggle("hidden", live);
+  const title = login.querySelector(".skport-btn-text");
+  if (title) title.textContent = state === "page" || state === "login" ? "Sign in to SKPORT" : "Open Daily Sign-in";
+  document.getElementById("skport-connected-state").classList.toggle("hidden", !live);
+  const next = document.getElementById("skport-continue-btn");
+  next.disabled = !live;
+  const footer = next.closest(".setup-page-footer");
+  if (footer) footer.style.display = live ? "" : "none";
+  toggleDashboardControls(!!data.googleToken, live, !!data.webAppUrl, !!data.googleWebAppAuthorized);
+
+  const changed = skportWasLive !== live;
+  skportWasLive = live;
+  if (changed && live && currentSetupPage === "p1") {
     setTimeout(() => {
-      if (currentSetupPage === "p1") showPage("pGoogle");
+      if (currentSetupPage === "p1" && skportWasLive) showPage("pGoogle");
     }, 700);
-  } else if (
-    justDisconnected &&
-    typeof currentSetupPage !== "undefined" &&
-    currentSetupPage !== "p1" &&
-    typeof showPage === "function"
-  ) {
+  } else if (changed && !live && currentSetupPage !== "p1") {
     showPage("p1");
   }
 }
 
-const syncGameSession = async () => {
-  const loginBtn = document.getElementById("btn-skport-login");
-  const continueBtn = document.getElementById("skport-continue-btn");
-  const statusText = document.getElementById("status-text");
-
-  chrome.storage.local.get(["cred", "skGameRole", "googleToken"], async (stored) => {
-    let cred = stored.cred;
-    let skGameRole = stored.skGameRole;
-    const isDriveValid = !!stored.googleToken;
-
-    if (!cred || !skGameRole) {
-      const [tab] = await chrome.tabs.query({ url: "*://*.skport.com/*" });
-      if (tab) {
-        chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: () => localStorage.getItem("APP_CURRENT_ROLE_GAME_ROLE:endfield"),
-        }, (results) => {
-          const rawRole = results?.[0]?.result;
-          // Game may store e.g. "3::6210208872::3"; API expects "3_6210208872_3"
-          let cleanedRole = rawRole ? rawRole.replace(/::/g, "_") : null;
-          if (cleanedRole && typeof normalizeSkGameRole === "function") cleanedRole = normalizeSkGameRole(cleanedRole);
-
-          chrome.cookies.get({ url: tab.url, name: "SK_OAUTH_CRED_KEY" }, (cookie) => {
-            const foundCred = cookie ? cookie.value : null;
-            chrome.storage.local.set({
-              cred: foundCred || cred,
-              skGameRole: cleanedRole || skGameRole,
-            }, () => {
-              updateSyncUI(!!(foundCred && cleanedRole), isDriveValid);
-            });
-          });
-        });
-        return;
-      }
-    }
-
-    updateSyncUI(!!(cred && skGameRole), isDriveValid);
-  });
-
-  function updateSyncUI(isLive, isDriveValid) {
-    if (typeof toggleDashboardControls === "function") {
-      chrome.storage.local.get(["webAppUrl", "googleWebAppAuthorized"], (webData) => {
-        toggleDashboardControls(isDriveValid, isLive, !!webData.webAppUrl, !!webData.googleWebAppAuthorized);
-      });
-    }
-
-    const statusLabel = isLive ? "Connected" : "Disconnected";
-    const statusColor = isLive ? "#22c55e" : "#ffa500";
-
-    if (statusText) { statusText.innerText = statusLabel; statusText.style.color = statusColor; }
-    const connectBlock = loginBtn ? loginBtn.closest(".setup-connect-block") : null;
-    const connectedState = document.getElementById("skport-connected-state");
-    if (connectBlock) connectBlock.classList.toggle("hidden", !!isLive);
-    if (connectedState) connectedState.classList.toggle("hidden", !isLive);
-    if (loginBtn) {
-      const textEl = loginBtn.querySelector(".skport-btn-text");
-      if (textEl) textEl.textContent = "Sign in to SKPORT";
-      loginBtn.disabled = false;
-      loginBtn.classList.remove("dimmed-button", "skport-connected");
-    }
-    if (continueBtn) {
-      const showContinue = typeof hasAdvancedPastStep1 !== "undefined" && hasAdvancedPastStep1;
-      continueBtn.style.display = showContinue ? "" : "none";
-      continueBtn.disabled = !isLive;
-      continueBtn.style.opacity = isLive ? "1" : "0.45";
-      continueBtn.classList.toggle("btn-action", isLive);
-      const footer = continueBtn.closest(".setup-page-footer");
-      if (footer) footer.style.display = showContinue ? "" : "none";
-    }
-
-    // Page 1: SKPORT status pill
-    const page1Stat = document.getElementById("page1-stat-skport-name");
-    if (page1Stat) {
-      page1Stat.innerText = statusLabel;
-      page1Stat.setAttribute("data-state", isLive ? "success" : "warning");
-    }
-
-    // Summary page (Page 3): same stat so it stays in sync (status-pill)
-    const summaryStat = document.getElementById("stat-skport-name");
-    if (summaryStat) {
-      summaryStat.innerText = statusLabel;
-      summaryStat.setAttribute("data-state", isLive ? "success" : "warning");
-    }
-
-    // Dashboard: SKPORT pill badge
-    const dashStat = document.getElementById("dashboard-stat-skport-name");
-    if (dashStat) {
-      dashStat.innerText = statusLabel;
-      dashStat.setAttribute("data-state", isLive ? "success" : "warning");
-    }
-
-    handleSkportFlow(isLive);
+async function checkEndfieldSession() {
+  const data = await chrome.storage.local.get(["cred", "skGameRole", "googleToken", "webAppUrl", "googleWebAppAuthorized"]);
+  const cookie = () => chrome.cookies.get({ url: SKPORT_SIGN_IN, name: "SK_OAUTH_CRED_KEY" });
+  const cred = (await cookie())?.value;
+  const validRole = role => typeof role === "string" && /^3_\d+_\d+$/.test(role);
+  if (cred && cred === data.cred && validRole(data.skGameRole)) {
+    return renderSkport("connected", data);
   }
-};
 
-const updateSKPortLinkUI = () => {
-  chrome.storage.local.get(["cred", "skGameRole"], (data) => {
-    const isLive = !!data.cred && data.cred !== "PENDING" && !!(data.skGameRole && data.skGameRole.length > 5);
-    const statusLabel = isLive ? "Connected" : "Disconnected";
-    const statusColor = isLive ? "#22c55e" : "#ffa500";
-
-    const skportLoginBtn = document.getElementById("btn-skport-login");
-    const dashConnectBlock = skportLoginBtn ? skportLoginBtn.closest(".setup-connect-block") : null;
-    const dashConnectedState = document.getElementById("skport-connected-state");
-    if (dashConnectBlock) dashConnectBlock.classList.toggle("hidden", !!isLive);
-    if (dashConnectedState) dashConnectedState.classList.toggle("hidden", !isLive);
-    if (skportLoginBtn) {
-      const textEl = skportLoginBtn.querySelector(".skport-btn-text");
-      if (textEl) textEl.textContent = "Sign in to SKPORT";
-      skportLoginBtn.disabled = false;
-      skportLoginBtn.classList.remove("dimmed-button", "skport-connected");
-    }
-
-    const page1Stat = document.getElementById("page1-stat-skport-name");
-    if (page1Stat) {
-      page1Stat.innerText = statusLabel;
-      page1Stat.setAttribute("data-state", isLive ? "success" : "warning");
-    }
-
-    const summaryStat = document.getElementById("stat-skport-name");
-    if (summaryStat) {
-      summaryStat.innerText = statusLabel;
-      summaryStat.setAttribute("data-state", isLive ? "success" : "warning");
-    }
-
-    const dashStat = document.getElementById("dashboard-stat-skport-name");
-    if (dashStat) {
-      dashStat.innerText = statusLabel;
-      dashStat.setAttribute("data-state", isLive ? "success" : "warning");
-    }
-
-    handleSkportFlow(isLive);
+  // Never reuse one account's role with a different login.
+  if (data.skGameRole || data.cred) await chrome.storage.local.remove(["cred", "skGameRole"]);
+  if (!cred) return renderSkport("login", data);
+  const tab = await findEndfieldTab();
+  if (!tab) return renderSkport("page", data);
+  if (tab.status === "loading") return renderSkport("loading", data);
+  const [frame] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    world: "MAIN",
+    func: readEndfieldRole,
   });
-};
+  const { role, reason } = frame?.result || {};
+  if (!validRole(role)) return renderSkport(reason === "connected" ? "failed" : reason, data);
+  if ((await cookie())?.value !== cred) return renderSkport("login", data);
+  await chrome.storage.local.set({ cred, skGameRole: role });
+  renderSkport("connected", data);
+}
 
-const checkCredentials = () => {
-  chrome.storage.local.get(["cred", "skGameRole"], (data) => {
-    const hasRole = data.skGameRole && data.skGameRole.length > 5;
-    const hasCred = data.cred && data.cred !== "PENDING" && data.cred !== null;
+// Several startup callbacks request a sync. Share the in-flight lookup and
+// avoid repeated SDK requests when the tab needs manual attention.
+function syncGameSession() {
+  if (!skportSync) {
+    skportSync = checkEndfieldSession()
+      .catch(() => renderSkport("failed", {}))
+      .finally(() => { skportSync = null; });
+  }
+  return skportSync;
+}
 
-    const statusEl = document.getElementById("status-text");
-    const continueBtn = document.getElementById("skport-continue-btn");
-
-    if (hasRole && hasCred) {
-      if (statusEl) {
-        statusEl.innerText = "Connected";
-        statusEl.style.color = "#4CAF50";
-      }
-      if (continueBtn) {
-        continueBtn.disabled = false;
-        continueBtn.classList.add("btn-action");
-        continueBtn.style.opacity = "1";
-      }
-      handleSkportFlow(true);
-      isCapturing = false;
-    } else {
-      if (statusEl) {
-        statusEl.innerText = "Disconnected";
-        statusEl.style.color = "#ffa500";
-      }
-      if (continueBtn) {
-        continueBtn.disabled = true;
-        continueBtn.classList.remove("btn-action");
-        continueBtn.style.opacity = "0.45";
-      }
-      if (!isCapturing) {
-        isCapturing = true;
-        syncGameSession();
-      }
-    }
-  });
-};
-
-// Periodic re-check of SKPORT connection (tab + cookie) and UI refresh on page 1 + summary
-setInterval(syncGameSession, 4000);
-// Also refresh button state from storage every 2s when popup is open
-setInterval(updateSKPortLinkUI, 2000);
+setInterval(() => {
+  if (skportWasLive || currentSetupPage === "p1") syncGameSession();
+}, 10000);

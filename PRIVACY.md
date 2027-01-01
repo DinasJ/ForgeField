@@ -1,6 +1,6 @@
 # Privacy Policy — ForgeField
 
-**Last updated:** February 2025
+**Last updated:** December 2026
 
 ForgeField ("the extension") is a browser extension that connects your SKPORT session with Google Apps Script and Discord for automation and notifications. This policy describes what data the extension uses and where it is stored.
 
@@ -8,15 +8,14 @@ ForgeField ("the extension") is a browser extension that connects your SKPORT se
 
 - **Google account:** When you connect Google, we use OAuth to obtain access tokens. We request only the scopes needed for the extension: creating and updating Apps Script projects and deployments, allowing the deployed script to make outbound requests (e.g. to SKPORT and Discord), and reading/writing Drive files for the script project. We do not request or use `script.processes` (viewing or managing running script executions). We do not access your email, calendar, or other Google data beyond the scopes you approve.
 - **Discord account:** When you connect Discord, we use OAuth to obtain an access token and to fetch your Discord user id and username (and optionally avatar) for display in the extension. We do not access your servers, messages, or other Discord data beyond the "identify" scope.
-- **SKPORT:** The extension reads your game session from the SKPORT website (via cookies and in-page storage) when you have the site open, so it can show connection status and optionally trigger automation. We do not send this data to any server we control.
-- **Webhook URL and preferences:** If you optionally set a Discord webhook URL or nickname, these are stored locally in your browser and used only to send notifications you configure (e.g. claim reminders). We do not collect or store these on our own servers.
+- **SKPORT** — ForgeField checks your session cookie and reads your Endfield character and server from the Daily Sign-in page.
+- **Discord notifications** — You can optionally configure a webhook and nickname for claim reports.
 
 ## Where data is stored
 
-All data used by the extension is stored **locally in your browser** using the browser’s built-in storage (e.g. `chrome.storage.local`). We do not operate servers that collect or store your personal data. Tokens and preferences never leave your device except:
+ForgeField stores connection details and preferences in this browser. Running a claim or saving a schedule sends the SKPORT session credential, character, server and nickname to your private Google Apps Script. If Discord notifications are on, the script also receives the webhook URL and Discord user ID to send reports.
 
-- When making requests to Google, Discord, or SKPORT APIs as part of the extension’s features.
-- When you use the optional webhook feature, the webhook URL is used only to send messages to a Discord channel you specify.
+When you save a schedule, the script keeps this configuration in your Google account’s Apps Script user properties so it can run with your browser closed. Updating the schedule replaces the saved configuration. Changing settings locally or removing the extension does not remove a Google trigger or its saved data. You can manage triggers and the project in Google Apps Script. The extension author does not operate a server to collect this information.
 
 ## Data we do not sell or share
 

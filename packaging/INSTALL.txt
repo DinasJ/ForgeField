@@ -1,0 +1,28 @@
+ForgeField for Brave, Chrome and Edge
+
+1. Extract the entire ZIP into a permanent folder. Keep the files together.
+2. Open brave://extensions in Brave, chrome://extensions in Chrome or
+   edge://extensions in Edge. Turn on Developer mode.
+3. Click Load unpacked and select the extracted folder containing manifest.json.
+4. Open ForgeField from the Extensions menu. Sign in at
+   https://game.skport.com/endfield/sign-in and select your character.
+   Reopen ForgeField to connect Google. Discord is optional.
+
+Testing on another PC
+The ZIP contains no saved accounts or schedules. A new browser profile starts
+fresh. Creating a script there creates a separate project. If you already have
+a daily schedule, leave Save schedule alone to avoid duplicate runs.
+
+Updating an existing ZIP installation
+Replace the files in the original extracted folder, then click Reload on the
+extension card. The source checkout can have a different extension ID.
+
+OAuth setup for the project owner
+The release uses this fixed redirect URL on every PC, including the final slash.
+https://opjblkaklejckhekpfpjldohhgdodcaf.chromiumapp.org/
+Add it once to the Google web client's Authorized redirect URIs and to the
+Discord application's OAuth2 redirects if using Discord sign-in. Keep existing
+redirects. If sign-in reports a redirect mismatch, contact the project owner.
+
+Source and support
+https://github.com/DinasJ/ForgeField

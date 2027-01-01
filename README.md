@@ -6,7 +6,7 @@
 
 **Connect SKPORT with Google Apps Script and Discord for automation and notifications.**
 
-ForgeField is a browser extension that links your [SKPORT](https://game.skport.com/endfield/sign-in) session to a Google Apps Script web app and optional Discord webhooks. Use it to trigger in-game claim automation, schedule daily claim reminders, and get Discord notifications—all without sharing your account credentials with third-party servers.
+ForgeField links your [SKPORT](https://game.skport.com/endfield/sign-in) session to a private Google Apps Script web app in your own Drive. Use it to run a claim once, schedule daily claims and optionally receive Discord notifications.
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
@@ -20,8 +20,8 @@ ForgeField is a browser extension that links your [SKPORT](https://game.skport.c
 - **One-click deployment** — The extension generates the Apps Script code and deploys it as a web app for you. You can open the script in the Google Apps Script editor anytime to view or edit it.
 - **Enable Google Access** — After deployment, you grant the web app access once. The extension then uses that to run “Auto-claim Once” and to enable daily automation.
 - **Auto-claim Once** — Trigger a single claim run by calling your deployed web app from the extension. Requires Google access to be enabled.
-- **Daily Automation** — Set a daily time (e.g. 18:00) for the extension to remind you or for your script to run on a schedule. Stored in the extension; the actual scheduling depends on your Apps Script or external scheduler if you set one up.
-- **Privacy-focused** — Tokens and preferences are stored only in your browser. No data is sent to the extension author’s servers.
+- **Daily Automation** — Google Apps Script runs a daily trigger around your selected time, even while the browser is closed.
+- **Private deployment** — Only the deploying Google account can call the web app. The generated source contains no SKPORT session or Discord webhook.
 
 ---
 
@@ -40,28 +40,19 @@ Minimum versions: Chrome/Edge 88+, Firefox 109+.
 
 ## Installation
 
-### From the browser store (when available)
+### Brave, Chrome and Edge
 
-- **Chrome:** [Chrome Web Store](https://chrome.google.com/webstore) — search for *ForgeField* (link TBD).
-- **Edge:** [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons) — search for *ForgeField* (link TBD).
-- **Firefox:** [Firefox Add-ons (AMO)](https://addons.mozilla.org) — search for *ForgeField* (link TBD).
+1. [Download ForgeField 1.0.1 for Chromium](https://github.com/DinasJ/ForgeField/releases/download/v1.0.1/ForgeField-1.0.1-Chromium.zip). Extract the ZIP into a permanent folder.
+2. Open `brave://extensions`, `chrome://extensions` or `edge://extensions` and enable **Developer mode**.
+3. Click **Load unpacked** and select the folder containing `manifest.json`. Pin ForgeField from the Extensions menu.
 
-### Load unpacked (development or pre-release)
+**Testing on another PC** — Sign in again on the second PC. Creating a script there creates a separate project. If you already have a daily trigger, skip **Save schedule** to avoid duplicate runs.
 
-1. **Download the extension**
-   - Clone this repository, or download and extract the [latest release](https://github.com/DinasJ/ForgeField/releases) (or main branch) as a folder.
+**Updating** — Replace the files in the original release folder and click **Reload**. The source checkout can have a different extension ID and separate settings.
 
-2. **Chrome / Edge / Brave**
-   - Open `chrome://extensions` (or `edge://extensions`).
-   - Turn on **Developer mode** (top right).
-   - Click **Load unpacked** and select the folder that contains `manifest.json`.
+### Firefox development
 
-3. **Firefox**
-   - Open `about:debugging` → **This Firefox** → **Load Temporary Add-on**.
-   - Choose the `manifest.json` file inside the extension folder.
-
-4. **Pin the extension** (optional)  
-   Click the puzzle piece (or extensions icon), find ForgeField, and pin it for quick access.
+Clone the repository. Open `about:debugging` → **This Firefox** → **Load Temporary Add-on** and select the checkout’s `manifest.json`.
 
 ---
 
@@ -74,25 +65,28 @@ Click the ForgeField icon in your browser toolbar to open the popup.
 ### 2. Connect SKPORT
 
 - If you’re not already signed in, use the extension’s link to open the [SKPORT sign-in page](https://game.skport.com/endfield/sign-in).
-- Sign in there, then return to the extension. With an SKPORT tab open (or after a recent sign-in), the extension can read your session and show **Connected**.
-- The extension uses cookies and in-page storage from `*.skport.com` only to show connection status and sync your game role; it does not send this data elsewhere.
+- Select your character and reopen ForgeField in the same browser window. It checks the SKPORT session and obtains the selected character and server from the Daily Sign-in page.
 
 ### 3. Link Google
 
 - In the setup flow, choose to link your **Google account**.
-- Sign in and grant the requested access (Apps Script, Drive for the script project). The extension will create an Apps Script project and deploy it as a web app.
-- After deployment, open **Enable Google Access** and complete the one-time permission in the opened tab. This allows “Auto-claim Once” and daily automation to call your web app.
+- Sign in and review the requested Apps Script and Drive access. If the popup closes during sign-in, reopen it and select **Continue**.
+- For `redirect_uri_mismatch`, expand **Google redirect error?** and register the displayed address under **Authorized redirect URIs** for the web client in [Google Cloud](https://console.cloud.google.com/auth/clients). Include the final slash.
 
 ### 4. Link Discord (optional)
 
 - In the setup flow, choose to link your **Discord account**. Authorize with the “identify” scope so the extension can show your username and avatar.
 - Optionally, add a **Discord webhook URL** in the extension settings if you want notifications (e.g. claim reminders) sent to a channel you own.
 
-### 5. Use the dashboard
+### 5. Activate the private script
+
+Select **Create Script & Open Google Tab** and use the same Google account that created the script. After Google grants access, reopen ForgeField and select **Check Authorization**. If setup stopped early, **Resume private setup** checks the saved project for a matching private deployment. Keep older scripts separate and check for any old triggers that may still run.
+
+### 6. Use the dashboard
 
 - **Auto-claim Once** — Runs your deployed script once (e.g. to trigger a claim). Enable Google Access first.
 - **View Generated Script** — Opens your Apps Script project in the browser so you can view or edit the code.
-- **Daily Automation** — Set a time and enable daily automation; the extension stores your preference and uses it in combination with your script and optional webhook.
+- **Daily Automation** — Set a time and select **Save schedule**. After a successful save, use **Update** to refresh the schedule, SKPORT session or Discord settings. Check **Triggers** in Apps Script for the daily `automatedMain` trigger. Resetting the extension locally does not remove a Google trigger.
 
 ---
 
@@ -114,7 +108,7 @@ ForgeField/
 └── README.md           # This file
 ```
 
-No build step is required; the extension runs as-is from the folder.
+The source checkout runs directly as an unpacked extension.
 
 ---
 
@@ -127,7 +121,7 @@ The extension requests only the permissions it needs:
 - **Cookies** — Read SKPORT session cookie to show SKPORT connection status.
 - **Scripting / Tabs / Active tab** — Read game role from an open SKPORT tab and open sign-in/script/access pages when you click buttons.
 
-Data is stored **only in your browser**. We do not collect or store your data on our own servers. For details, see [PRIVACY.md](PRIVACY.md). For short justification of each permission, see [PERMISSIONS.md](PERMISSIONS.md).
+Running a claim sends the session and selected role to your private Google script. Scheduling also saves that configuration in the script’s user properties. See [PRIVACY.md](PRIVACY.md) and [PERMISSIONS.md](PERMISSIONS.md) for details.
 
 ---
 
@@ -138,7 +132,15 @@ Data is stored **only in your browser**. We do not collect or store your data on
 - **Background:** On `chrome://extensions`, click “Service worker” under ForgeField to open the background script console.
 - **Debug logging:** In `popup.js` and `background.js`, set `const DEBUG = true` at the top to enable console logging (leave `false` for production).
 
-When changing OAuth or redirect behavior, ensure the redirect URIs in the [Discord Developer Portal](https://discord.com/developers/applications) and Google Cloud Console match the extension’s (e.g. `chrome.identity.getRedirectURL()` or the Firefox redirect origin used in code).
+### Chromium releases
+
+Run `node --test --test-isolation=none tests/*.test.cjs` with Node 24, then `python packaging/build.py` with Python 3. The ZIP is written to `dist/`. The builder includes only the extension files, instructions and policy documents. It adds a fixed public key to the release manifest so changing the extraction path keeps the same extension ID.
+
+The project owner must register the release redirect below in the [Google web client](https://console.cloud.google.com/auth/clients) and, for Discord login, the [Discord Developer Portal](https://discord.com/developers/applications). Keep existing development redirects.
+
+```text
+https://opjblkaklejckhekpfpjldohhgdodcaf.chromiumapp.org/
+```
 
 ---
 

@@ -756,6 +756,25 @@ button.status-checking {
   flex-shrink: 0;
 }
 
+.oauth-help {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #bbb;
+  overflow-wrap: anywhere;
+}
+
+.oauth-help summary {
+  cursor: pointer;
+  color: #eee;
+}
+
+#google-redirect-uri {
+  display: block;
+  color: #ffff66;
+  user-select: all;
+}
+
 .setup-step-desc {
   margin: 12px 0 0 0;
   font-size: 12px;

@@ -107,7 +107,7 @@ to="1200 0"
             <div id="skport-connected-state" class="setup-skport-connected-state hidden" aria-live="polite">
               <span class="setup-skport-connected-label">Connected</span>
             </div>
-            <p class="setup-step-desc">We detect your active SKPORT session from your open SKPORT tab.</p>
+            <p id="skport-help" class="setup-step-desc" role="status">Open the Endfield Daily Sign-in page and select your character.</p>
           </div>
         </div>
         <div class="setup-page-footer">
@@ -136,6 +136,11 @@ to="1200 0"
                 Sign in with Google
               </button>
               <p id="setup-google-desc-disconnected" class="setup-step-desc">Connect Google to create and manage your private automation script.</p>
+              <details class="oauth-help">
+                <summary>Google redirect error?</summary>
+                <p>For <code>redirect_uri_mismatch</code>, add this exact address to the web client’s authorized redirect URIs in Google Cloud, including the final slash.</p>
+                <code id="google-redirect-uri"></code>
+              </details>
             </div>
           </div>
         </div>
@@ -259,7 +264,7 @@ to="1200 0"
           <div id="finish-in-google-panel" class="summary-finish-panel hidden-success" aria-live="polite">
             <div class="dashboard-card summary-finish-card">
               <h3 class="dashboard-card-title">Finish in Google</h3>
-              <p class="summary-finish-text">We opened a Google tab for one-time permission.</p>
+              <p id="finish-status" class="summary-finish-text" role="status">Approve access in the Google tab, then check authorization here.</p>
               <div class="summary-finish-actions">
                 <button id="finish-take-me-to-google" type="button" class="btn-dashboard-primary">Take me to Google</button>
                 <button id="finish-ive-completed" type="button" class="btn-dashboard-secondary">Check Authorization</button>
@@ -324,7 +329,7 @@ to="1200 0"
                   </div>
                   <button id="btn-save-automation" type="button" class="btn-dashboard-automation">Enable</button>
                 </div>
-                <p id="automation-schedule-text" class="dashboard-automation-schedule">Runs daily at 18:00</p>
+                <p id="automation-schedule-text" class="dashboard-automation-schedule">Daily automation is off.</p>
                 <p id="automation-status" class="dashboard-automation-status" aria-live="polite"></p>
               </div>
             </div>
